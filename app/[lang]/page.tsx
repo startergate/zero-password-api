@@ -1,6 +1,14 @@
-import {dictionaries, links} from "./dictionaries";
+import type {Metadata} from "next";
+import {notFound} from "next/navigation";
+import {dictionaries, links} from "../dictionaries";
+import {alternatesFor, hasLocale} from "@/lib/locale";
 
-const t = dictionaries.en
+export async function generateMetadata({params}: PageProps<"/[lang]">): Promise<Metadata> {
+  const {lang} = await params
+  if (!hasLocale(lang)) notFound()
+  const t = dictionaries[lang]
+  return {title: t.title, description: t.description, alternates: alternatesFor(lang)}
+}
 
 function Logo({size}: { size: number }) {
   return (
@@ -11,7 +19,10 @@ function Logo({size}: { size: number }) {
   )
 }
 
-export default function Home() {
+export default async function Home({params}: PageProps<"/[lang]">) {
+  const {lang} = await params
+  if (!hasLocale(lang)) notFound()
+  const t = dictionaries[lang]
   const repositories = Object.entries(links.repositories) as [keyof typeof links.repositories, string][]
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-14 px-6 py-20">
