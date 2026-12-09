@@ -16,7 +16,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - spec 에 없는 결정(API 형태, 응답, 경로, 캐시 값 등)은 임의로 정하지 말고 먼저 물어본다. 정해지면 spec 을 고친 뒤 구현한다.
 - 응답 형식(`200 { domain, rule }` / `404 { error: "not_found" }`)은 zero-password lite 와의 계약이다. 하위 호환을 항상 지킨다: 선택 필드 추가만 하고, 기존 필드·상태 코드의 의미는 바꾸지 않는다 (spec §2.3).
 - 브랜치는 git flow 를 따른다 (`main`, `develop`, `feature/*`, `fix/*`, `hotfix/*`). PR 제목은 conventional 형식(`feat: ...`, `fix: ...`).
-- 작업이 끝나면 `bun run lint` 와 `bun run build` 를 확인한다.
+- 작업이 끝나면 `bun test`, `bun run lint`, `bun run build` 를 확인한다.
 
 ## 스택과 배포
 
@@ -27,5 +27,6 @@ This version has breaking changes — APIs, conventions, and file structure may 
 ## 핵심 구조
 
 - `app/api/[domain]/route.ts`: `GET /api/{domain}`. `findRule` 로 규칙을 찾아 돌려준다.
-- `app/`: 랜딩 페이지와 레이아웃.
+- `app/[lang]/`: 언어별(`ko`, `en`) 페이지와 루트 레이아웃. 문구는 `app/dictionaries.ts`.
+- `proxy.ts`: 언어 없는 페이지 주소를 `Accept-Language` 로 `/{lang}/...` 에 리다이렉트. 언어 판별 순수 함수는 `lib/locale.ts` (`bun test`).
 - `next.config.ts`: `zero-password` 의 `databases/` 를 API 번들에 포함하는 `outputFileTracingIncludes` 설정. API 경로를 옮기면 이 키도 같이 고친다.
