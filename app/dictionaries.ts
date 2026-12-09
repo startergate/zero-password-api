@@ -1,4 +1,6 @@
-// Landing page copy. `/` renders English until language paths (/{lang}) land.
+import type {Locale} from "@/lib/locale";
+
+// Page copy for each language in lib/locale.ts.
 export const dictionaries = {
   en: {
     title: "0Password",
@@ -42,9 +44,8 @@ export const dictionaries = {
       chrome: "크롬 익스텐션",
     },
   },
-} as const
+} as const satisfies Record<Locale, unknown>
 
-export type Locale = keyof typeof dictionaries
 export type Dictionary = (typeof dictionaries)[Locale]
 
 export const links = {
