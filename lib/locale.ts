@@ -33,10 +33,13 @@ export const localizedPath = (locale: Locale, path = "/") => `/${locale}${path =
 
 // hreflang alternates for a page path, with the language-less address (which redirects by
 // Accept-Language) as x-default.
-export const alternatesFor = (locale: Locale, path = "/") => ({
+export type Alternates = {canonical: string; languages: Record<Locale | "x-default", string>}
+
+export const alternatesFor = (locale: Locale, path = "/"): Alternates => ({
     canonical: localizedPath(locale, path),
     languages: {
-        ...Object.fromEntries(locales.map((l) => [l, localizedPath(l, path)])),
+        // Object.fromEntries only knows string keys, so the per-language keys are stated here.
+        ...(Object.fromEntries(locales.map((l) => [l, localizedPath(l, path)])) as Record<Locale, string>),
         "x-default": path,
     },
 })
