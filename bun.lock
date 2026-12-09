@@ -8,7 +8,7 @@
         "next": "16.2.4",
         "react": "19.2.4",
         "react-dom": "19.2.4",
-        "zero-password": "^0.2.0",
+        "zero-password": "^0.2.1",
       },
       "devDependencies": {
         "@tailwindcss/postcss": "^4",
@@ -850,7 +850,7 @@
 
     "yocto-queue": ["yocto-queue@0.1.0", "", {}, "sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q=="],
 
-    "zero-password": ["zero-password@0.2.0", "", {}, "sha512-etQ0thzVo7cDXoobyhXpqf0YGDNFSvDMRQpKH1ZSdfXif3KAeyeEozIhZ0xK1ebKIZ2U/jDs9fAMHkEKQ8Frmg=="],
+    "zero-password": ["zero-password@0.2.1", "", {}, "sha512-UYz9f6r8vJIvfWmYDDDCF5gZ/irdfp6xJTPIkoe5A0GLOua7fyjXs+eDY/k/AEmI4/+Uyws1X4F5tUbvjsVpOA=="],
 
     "zod": ["zod@4.3.6", "", {}, "sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg=="],
 
