@@ -43,3 +43,11 @@ export const alternatesFor = (locale: Locale, path = "/"): Alternates => ({
         "x-default": path,
     },
 })
+
+// Request header the proxy sets to the path's language, so app/global-not-found.tsx (which gets no
+// route params) can render the 404 in that language (spec §3.3).
+export const localeHeader = "x-zero-password-locale"
+
+// The page language named by a localeHeader value; anything else (missing, spoofed) falls back to English.
+export const localeFromHeader = (value: string | null | undefined): Locale =>
+    value && hasLocale(value) ? value : defaultLocale

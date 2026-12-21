@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {alternatesFor, localeOfPath, localizedPath, pickLocale} from "./locale";
+import {alternatesFor, localeFromHeader, localeOfPath, localizedPath, pickLocale} from "./locale";
 
 describe("pickLocale", () => {
     test("uses the language part of a supported tag", () => {
@@ -68,5 +68,19 @@ describe("localizedPath and alternatesFor", () => {
             canonical: "/en",
             languages: {ko: "/ko", en: "/en", "x-default": "/"},
         })
+    })
+})
+
+describe("localeFromHeader", () => {
+    test("keeps a supported language", () => {
+        expect(localeFromHeader("ko")).toBe("ko")
+        expect(localeFromHeader("en")).toBe("en")
+    })
+
+    test("falls back to English for a missing or unsupported value", () => {
+        expect(localeFromHeader(null)).toBe("en")
+        expect(localeFromHeader("")).toBe("en")
+        expect(localeFromHeader("fr")).toBe("en")
+        expect(localeFromHeader("KO")).toBe("en")
     })
 })
