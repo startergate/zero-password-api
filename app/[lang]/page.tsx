@@ -1,22 +1,17 @@
+import Link from "next/link";
+import {privacyDictionaries} from "../dictionaries";
+import {localizedPath} from "@/lib/locale";
 import type {Metadata} from "next";
 import {notFound} from "next/navigation";
 import {dictionaries, links} from "../dictionaries";
 import {alternatesFor, hasLocale} from "@/lib/locale";
+import {Logo} from "./brand";
 
 export async function generateMetadata({params}: PageProps<"/[lang]">): Promise<Metadata> {
   const {lang} = await params
   if (!hasLocale(lang)) notFound()
   const t = dictionaries[lang]
   return {title: t.title, description: t.description, alternates: alternatesFor(lang)}
-}
-
-function Logo({size}: { size: number }) {
-  return (
-    <svg viewBox="0 0 128 128" width={size} height={size} aria-hidden="true">
-      <circle cx="64" cy="64" r="32" fill="none" stroke="currentColor" strokeWidth="14"/>
-      <line x1="30" y1="98" x2="98" y2="30" stroke="currentColor" strokeWidth="14" strokeLinecap="round"/>
-    </svg>
-  )
 }
 
 export default async function Home({params}: PageProps<"/[lang]">) {
@@ -75,6 +70,9 @@ export default async function Home({params}: PageProps<"/[lang]">) {
             </li>
           ))}
         </ul>
+        <Link href={localizedPath(lang, "/privacy")} className="mt-4 w-fit underline-offset-4 hover:underline">
+          {privacyDictionaries[lang].title}
+        </Link>
       </footer>
     </main>
   );
