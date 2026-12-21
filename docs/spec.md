@@ -119,6 +119,21 @@
   - 제3자 제공·판매 없음, 문의처.
 - **[계획]** 언어별로 페이지를 나눠 `/{lang}/privacy` 로 둔다: `/ko/privacy`, `/en/privacy` (웹스토어 심사 대비 영어 포함).
 
+### 3.3 404 화면
+
+- 언어가 있는 주소에서 없는 페이지(`/en/nope`, `/ko/a/b`)는 그 언어의 404 화면을 `404` 상태 코드로 보여 준다. 랜딩과 같은 머리(로고·이름)와 레이아웃을 쓰고 `<html lang>` 을 유지한다.
+- 문구 (@startergate 결정):
+
+  | | ko | en |
+  | --- | --- | --- |
+  | 제목 | 페이지를 찾을 수 없어요 | Page not found |
+  | 본문 | 주소가 바뀌었거나 없는 페이지예요. | This page doesn't exist or has moved. |
+  | 링크 | 처음으로 | Go to home |
+  | 탭 제목 | 페이지를 찾을 수 없어요 · 0Password | Page not found · 0Password |
+
+- 링크는 같은 언어 랜딩(`/ko`, `/en`)으로 간다.
+- 구현: 루트 레이아웃이 `app/[lang]/` 아래에 있어서 `[lang]/not-found.tsx` + `notFound()` 로는 서버 HTML 이 에러 껍데기(`<html id="__next_error__">`)로 나가고 화면은 클라이언트에서만 그려진다. 그래서 `app/global-not-found.tsx`(`experimental.globalNotFound`)로 없는 페이지 전체를 받는다. 이 파일은 route params 를 받지 못하므로 `proxy.ts` 가 경로의 언어를 요청 헤더 `x-zero-password-locale` 로 넘기고, 헤더가 없거나 지원하지 않는 값이면 `en` 으로 그린다.
+
 ## 4. 데이터
 
 - npm 패키지 `zero-password` 의 full 버전을 의존성으로 설치해 패키지 안의 `databases/` 를 읽는다.

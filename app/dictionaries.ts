@@ -56,3 +56,17 @@ export const links = {
     chrome: "https://github.com/startergate/zero-password-chrome",
   },
 } as const
+
+// 404 page for pages under /{lang} (spec §3.3). Kept apart from the landing copy above.
+export const notFoundDictionaries = {
+  en: {
+    title: "Page not found",
+    body: "This page doesn't exist or has moved.",
+    home: "Go to home",
+  },
+  ko: {
+    title: "페이지를 찾을 수 없어요",
+    body: "주소가 바뀌었거나 없는 페이지예요.",
+    home: "처음으로",
+  },
+} as const satisfies Record<Locale, unknown>
