@@ -44,3 +44,7 @@ bun dev
 Open http://localhost:3000. Before opening a pull request, run `bun run lint` and `bun run build`.
 
 Rule data comes from the `zero-password` package in `node_modules`, so a new rule appears here after the package is updated.
+
+## Rule updates
+
+When `zero-password-db` publishes a new `zero-password` version, it sends a `repository_dispatch` (`zero-password-released`) here. The `update-rules` workflow updates `bun.lock` on a branch from `main`, opens a pull request into `main` and turns on auto-merge, so Vercel redeploys once the required checks (`ci`, `version-check`) pass. It can also be run by hand from the Actions tab. See `docs/spec.md` §5.2 for the flow and the one-time setup (GitHub App, `ZP_APP_CLIENT_ID` variable, `ZP_APP_PRIVATE_KEY` secret, auto-merge, branch protection).

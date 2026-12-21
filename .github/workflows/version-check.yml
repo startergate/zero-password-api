@@ -1,0 +1,30 @@
+# Fails a pull request into main whose bun.lock locks an older zero-password than main (spec §5.2).
+# Automatic bumps land on main only, so a develop -> main merge could otherwise roll the rules back.
+# If it fails, bring develop's bun.lock up to main's zero-password version and merge again.
+name: version-check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      # The default checkout is the pull request's merge result, i.e. the bun.lock main would get.
+      # A develop that never touched zero-password merges to main's newer version, which is fine;
+      # a develop that locks an older one either conflicts or fails here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # Compare with the main the merge result was made from (its first parent), so both sides are
+      # from the same moment. When main moves, GitHub remakes the merge result for the next run.
+      - name: Read main's bun.lock
+        run: git show HEAD^1:bun.lock > "$RUNNER_TEMP/main.bun.lock"
+      - name: Compare zero-password versions
+        run: bun scripts/zero-password-version.ts check "$RUNNER_TEMP/main.bun.lock" bun.lock

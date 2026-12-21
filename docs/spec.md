@@ -147,19 +147,37 @@
 
 ## 5. 배포
 
-### 5.1 지금
+### 5.1 배포
 
 - `main` 머지 → Vercel 자동 배포.
-- 규칙 갱신은 수동: db npm 배포 → 이 저장소에서 의존성 갱신 → `main` 머지.
+- 규칙 갱신은 §5.2 의 자동 흐름으로 한다. 손으로 돌릴 때는 Actions 의 `update-rules` 를 `workflow_dispatch` 로 실행한다(버전을 비우면 npm 의 최신 버전).
 
-### 5.2 하루 한 번 자동 재배포
+### 5.2 규칙 갱신 시 자동 재배포
 
-- **[계획]** 지난 배포 뒤 바뀐 규칙이 있을 때만 하루 한 번 npm 배포와 API 재배포가 자동으로 돈다 (전체 기획 확정).
-- **[계획]** 흐름:
+- 지난 배포 뒤 바뀐 규칙이 있을 때만 하루 한 번 npm 배포와 API 재배포가 자동으로 돈다 (전체 기획 확정).
+- 흐름:
   1. db 저장소 Actions 가 매일 돌아, 바뀐 규칙이 있으면 패치 버전을 올려 npm 에 배포한다 (db 저장소 참고).
-  2. 배포가 끝나면 이 저장소에 `repository_dispatch` 를 보낸다.
-  3. 이 저장소 Actions 가 `main` 에서 브랜치를 따서 `bun update zero-password` 로 `bun.lock` 을 갱신하고, `main` 으로 PR 을 연다.
-  4. 빌드 검사가 통과하면 PR 이 자동 머지된다. 실패하면 머지되지 않고 PR 이 남는다.
+  2. 배포가 끝나면 이 저장소에 `repository_dispatch` 를 보낸다: `event_type: zero-password-released`, `client_payload: { "version": "<배포한 버전>" }`.
+  3. 이 저장소의 `.github/workflows/update-rules.yml` 이 `main` 을 체크아웃해 `bun add zero-password@^<버전>` 으로 `package.json`·`bun.lock` 을 갱신하고, `feature/bump-zero-password-<버전>` 브랜치로 커밋·푸시한 뒤 `main` 대상 PR(`chore: bump zero-password to <버전>`)을 열고 자동 머지(merge commit)를 켠다.
+     - 버전이 npm 에 아직 안 보이면 30초 간격으로 10번까지 기다린다.
+     - 요청 버전이 `main` 에 고정된 버전보다 새롭지 않으면(늦게 오거나 반복된 dispatch) 아무것도 하지 않는다.
+     - `^<버전>` 범위라 더 새 호환 버전이 이미 있으면 그 버전이 설치된다. 브랜치·PR 이름은 실제로 `bun.lock` 에 고정된 버전을 쓴다.
+     - 새 PR 을 열고 자동 머지를 켠 뒤, 아직 열려 있는 더 낮은 버전의 갱신 PR(이 App 이 연 것)을 닫고 브랜치를 지운다. 둘 다 `bun.lock` 의 같은 줄을 바꿔서 하나가 머지되면 다른 하나는 충돌하기 때문이다. 더 높은 버전의 PR 은 건드리지 않는다.
+     - 같은 브랜치로 이 App 이 연 열린 PR 이 있으면(반복된 dispatch) 새로 만들지 않는다. 그 PR 의 자동 머지가 꺼져 있으면(PR 을 연 직후 실패한 경우) 워크플로가 켜지 않고 실패하므로, 사람이 PR 을 확인하고 켠다. 처음 켤 때는 워크플로가 푸시한 커밋으로 고정(`--match-head-commit`)한다. 그 밖에 같은 이름의 브랜치가 이미 있으면 누가 만들었든 덮어쓰지 않고 실패한다. 닫힌 PR 이 남긴 브랜치는 지우고 다시 실행한다. 머지된 갱신 브랜치는 남아도 같은 버전을 다시 처리하지 않으므로 문제가 없다 ("Automatically delete head branches" 는 `develop` → `main` 머지 뒤 `develop` 을 지울 수 있어 켜지 않는다).
+  4. 필수 검사(`ci`, `version-check`)가 통과하면 PR 이 자동 머지된다. 실패하면 머지되지 않고 PR 이 남는다.
   5. `main` 머지로 Vercel 이 다시 배포한다.
 - Vercel Deploy Hook 만 부르는 방식은 `bun.lock` 이 이전 버전을 고정하고 있어 새 규칙이 들어오지 않으므로 쓰지 않는다.
-- **[계획]** 자동 갱신은 `develop` 에 반영하지 않는다 (머지 커밋이 너무 잦아짐). 대신 `main` 대상 PR 에서 `bun.lock` 의 `zero-password` 버전이 `main` 보다 낮으면 실패하는 Actions 검사를 두고, 브랜치 보호의 필수 검사로 건다. 이 검사가 실패하면 `main` 의 `bun.lock` 을 `develop` 에 맞춘 뒤 다시 머지한다.
+- 토큰: 개인 GitHub App 을 만들어 db·api 저장소에 설치하고, 워크플로에서 `actions/create-github-app-token` 으로 설치 토큰을 만든다 (@startergate 결정). 기본 `GITHUB_TOKEN` 으로 만든 push·PR 은 다른 워크플로를 실행하지 않아 필수 검사가 돌지 않으므로, push·PR·자동 머지는 모두 App 토큰으로 한다.
+  - api 저장소: 변수 `ZP_APP_CLIENT_ID`(App 의 Client ID), secret `ZP_APP_PRIVATE_KEY`(App 의 private key).
+  - db 저장소도 같은 App 으로 api 저장소에 dispatch 를 보낸다 (db 저장소 참고).
+- 검사 (`.github/workflows/`):
+  - `ci`: `main`·`develop` 대상 PR 과 두 브랜치 push 에서 `bun install --frozen-lockfile`, `bun test`, `bun run lint`, `bun run build`.
+  - `version-check`: `main` 대상 PR 의 머지 결과(GitHub 의 PR merge ref, 머지되면 `main` 이 갖게 될 `bun.lock`)에 고정된 `zero-password` 버전이 머지 결과를 만든 `main`(첫 부모)의 것보다 낮으면 실패한다. `develop` 이 `zero-password` 를 건드리지 않았으면 머지 결과는 `main` 의 버전을 따르므로 통과한다. 비교는 `scripts/zero-password-version.ts`(`bun test`).
+- 자동 갱신은 `develop` 에 반영하지 않는다 (머지 커밋이 너무 잦아짐). `develop` → `main` PR 에서 `version-check` 가 실패하면 `develop` 의 `bun.lock` 을 `main` 의 `zero-password` 버전 이상으로 올린 뒤 다시 머지한다.
+- 저장소 설정 (@startergate 가 한 번 해 둘 것):
+  1. GitHub App 만들기 (개인 계정 소유, webhook 끔). 저장소 권한: Contents 읽기·쓰기, Pull requests 읽기·쓰기 (Metadata 읽기는 자동). 워크플로 파일은 건드리지 않으므로 Workflows 권한은 필요 없다.
+  2. App 을 `zero-password-db`·`zero-password-api` 에만 설치한다.
+  3. api 저장소에 변수 `ZP_APP_CLIENT_ID`, secret `ZP_APP_PRIVATE_KEY` 를 등록한다 (db 저장소에도 db 워크플로가 쓰는 이름으로 등록).
+  4. api 저장소 Settings → General → "Allow auto-merge" 와 "Allow merge commits" 를 켠다 (갱신 PR 은 merge commit 으로 머지한다).
+  5. `main` 보호 규칙(또는 ruleset)에 PR 필수와 필수 검사 `ci`, `version-check` 를 건다. 필수 검사가 없으면 자동 머지가 검사를 기다리지 않는다. "Require branches to be up to date before merging" 은 켜지 않는다: 켜면 자동 갱신이 있을 때마다 `develop` → `main` 전에 `main` 을 `develop` 에 받아야 한다. 대신 `version-check` 는 PR 머지 결과와 그 첫 부모(`main`)를 비교하고, `develop` 이 `zero-password` 줄을 바꾸지 않았으면 머지 결과가 `main` 의 버전을 따른다.
+

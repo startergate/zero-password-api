@@ -1,0 +1,153 @@
+# Updates zero-password when the db repository publishes a new version (spec §5.2).
+# Opens a pull request into main and turns on auto-merge, so the API redeploys once `ci` and
+# `version-check` pass. If a check fails, the pull request stays open for a person to look at.
+#
+# Uses a GitHub App token, not GITHUB_TOKEN: pushes and pull requests made with GITHUB_TOKEN do not
+# start other workflows, so the required checks would never run.
+# Needs the repository variable ZP_APP_CLIENT_ID and the secret ZP_APP_PRIVATE_KEY.
+name: update-rules
+
+on:
+  repository_dispatch:
+    types: [zero-password-released]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: zero-password version to update to (empty for the latest on npm)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-rules
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the version
+        id: version
+        env:
+          REQUESTED: ${{ github.event.client_payload.version || inputs.version }}
+        run: |
+          version="$REQUESTED"
+          if [ -z "$version" ]; then
+            version="$(npm view zero-password version)"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::not a version: $version"
+            exit 1
+          fi
+          # A dispatch can arrive before the npm registry serves the new version everywhere.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if [ "$(npm view "zero-password@$version" version 2>/dev/null)" = "$version" ]; then
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "zero-password@$version is not on npm yet (attempt $attempt)"
+            sleep 30
+          done
+          echo "::error::zero-password@$version is not on npm"
+          exit 1
+
+      - name: Create the GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ZP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ZP_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Update zero-password
+        id: update
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Skip a late or repeated dispatch: never move main to the same or an older version
+          # (exit 3: not newer; any other failure stops the job)
+          status=0
+          bun scripts/zero-password-version.ts newer "$VERSION" bun.lock || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          bun add "zero-password@^$VERSION"
+          if git diff --quiet -- bun.lock; then
+            echo "::error::bun.lock did not change after adding zero-password@^$VERSION"
+            exit 1
+          fi
+          # The caret range can pick a newer compatible release; name everything after what is locked.
+          installed="$(bun scripts/zero-password-version.ts locked bun.lock)"
+          echo "installed=$installed" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open the pull request
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          VERSION: ${{ steps.update.outputs.installed }}
+        run: |
+          branch="feature/bump-zero-password-$VERSION"
+          title="chore: bump zero-password to $VERSION"
+
+          # A repeated dispatch finds the pull request this App opened. Its commits cannot be proven to
+          # be this workflow's own, so auto-merge is never turned on here; if it is off (an earlier run
+          # failed right after opening it), a person checks the pull request and turns it on.
+          own="$(gh pr list --head "$branch" --base main --state open --json number,author,isCrossRepository,autoMergeRequest \
+            --jq "[.[] | select(.isCrossRepository == false and .author.login == \"app/$APP_SLUG\")][0] // empty")"
+          if [ -n "$own" ]; then
+            number="$(jq -r .number <<<"$own")"
+            if [ "$(jq '.autoMergeRequest != null' <<<"$own")" = "true" ]; then
+              echo "pull request #$number is already open for $branch with auto-merge on"
+              exit 0
+            fi
+            echo "::error::pull request #$number is open for $branch but auto-merge is off. Check it and turn auto-merge on by hand."
+            exit 1
+          fi
+
+          bot_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add package.json bun.lock
+          git commit -m "$title"
+          head_sha="$(git rev-parse HEAD)"
+          # Never overwrite or extend an existing branch, whoever pushed it: the empty lease makes the
+          # push fail unless the branch does not exist yet. A branch left by a closed pull request is
+          # deleted by hand before running again.
+          if ! git push --force-with-lease="refs/heads/$branch:" origin "$branch"; then
+            echo "::error::$branch already exists. Delete it and run update-rules again."
+            exit 1
+          fi
+
+          pr_url="$(gh pr create --base main --head "$branch" --title "$title" \
+            --body "zero-password $VERSION 이 배포되어 \`bun.lock\` 을 갱신합니다 (spec §5.2). 필수 검사(ci, version-check)를 통과하면 자동으로 머지됩니다.")"
+          # Only the commit pushed above may be merged automatically.
+          gh pr merge "$pr_url" --auto --merge --match-head-commit "$head_sha"
+
+          # This release supersedes older bump pull requests still waiting for checks. Both change the
+          # same lines of bun.lock, so the older one would only conflict; close it. Only strictly older
+          # versions are closed, so a late dispatch never closes a newer pull request.
+          prefix="feature/bump-zero-password-"
+          gh pr list --base main --state open --json number,headRefName,author,isCrossRepository \
+            --jq ".[] | select(.isCrossRepository == false and .author.login == \"app/$APP_SLUG\" and (.headRefName | startswith(\"$prefix\"))) | \"\\(.number) \\(.headRefName)\"" |
+            while read -r number head; do
+              other="${head#"$prefix"}"
+              if bun scripts/zero-password-version.ts gt "$VERSION" "$other"; then
+                gh pr close "$number" --delete-branch --comment "zero-password $VERSION 갱신 PR 로 대체합니다."
+              fi
+            done
